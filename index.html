@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NrTflix — Refactored</title>
+  <meta name="description" content="NrTflix — a small static demo site with a movie/playlist UI and trailer player. Ready for GitHub Pages.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23e50914'/%3E%3Ctext x='50' y='60' font-size='50' text-anchor='middle' fill='%23fff' font-family='Poppins, sans-serif'%3EN%3C/text%3E%3C/svg%3E">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+      :root{
+        --bg: #0f0f0f;
+        --card: #161616;
+        --muted: #9aa0a6;
+        --accent: #e50914;
+        --gap: 18px;
+      }
+      *{box-sizing:border-box}
+      body{margin:0;font-family:'Poppins',sans-serif;background:var(--bg);color:#fff;line-height:1.35}
+      header{display:flex;align-items:center;justify-content:space-between;padding:16px 24px;background:linear-gradient(0deg, rgba(0,0,0,0.7), transparent);position:sticky;top:0;z-index:40}
+      header h1{margin:0;color:var(--accent);letter-spacing:2px}
+      .search{min-width:180px;background:#222;border:1px solid #222;padding:8px 12px;border-radius:6px;color:#fff}
+      .container{max-width:1200px;margin:20px auto;padding:0 18px}
+      .hero{display:flex;gap:var(--gap);align-items:flex-end;padding:40px;border-radius:10px;background-image:linear-gradient(180deg, rgba(0,0,0,0.25), rgba(0,0,0,0.65)),url('https://images.unsplash.com/photo-1517602302552-471fe67acf66?q=80&w=1600&auto=format&fit=crop');background-size:cover;background-position:center;color:#fff;min-height:48vh}
+      .hero .meta{max-width:640px}
+      .hero h2{font-size:clamp(1.6rem,3.5vw,2.6rem);margin:0 0 8px}
+      .btn{background:var(--accent);border:none;padding:10px 16px;border-radius:6px;color:#fff;font-weight:600;cursor:pointer}
+      section{margin-top:28px}
+      h3{margin:0 0 12px;font-size:1.1rem}
+      .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+      .card{background:var(--card);padding:8px;border-radius:8px;overflow:hidden;cursor:pointer;transition:transform .18s ease,box-shadow .18s ease}
+      .card:focus{outline:3px solid rgba(229,9,20,0.28)}
+      .card:hover{transform:translateY(-6px)}
+      .card img{width:100%;height:220px;object-fit:cover;border-radius:6px}
+      .card p{margin:8px 4px 0;font-size:.95rem;text-align:center}
+      .playlist{display:flex;flex-direction:column;gap:10px}
+      .play-item{display:flex;gap:10px;align-items:center;background:#111;padding:8px;border-radius:8px}
+      .play-item img{width:96px;height:56px;object-fit:cover;border-radius:6px}
+      #playerModal{position:fixed;inset:0;display:none;place-items:center;background:rgba(0,0,0,.75);z-index:60}
+      #playerModal.active{display:grid}
+      .playerCard{width:min(1000px,96%);background:#000;border-radius:10px;padding:12px}
+      .playerHeader{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+      .closeBtn{background:transparent;border:0;color:#fff;font-size:18px;cursor:pointer}
+      iframe{width:100%;height:540px;border-radius:8px;border:0}
+      @media(max-width:640px){.hero{padding:20px;min-height:38vh}.card img{height:160px}.playlist .play-item img{width:72px;height:48px}iframe{height:300px}}
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>NrTflix</h1>
+      <input id="search" class="search" type="search" placeholder="Search movies, shows..." aria-label="Search movies and playlist">
+    </header>
+
+    <main class="container">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="meta">
+          <h2 id="hero-title">Stranger Things</h2>
+          <p id="hero-desc">When a young boy disappears, a small town uncovers a mystery involving secret experiments and supernatural forces.</p>
+          <div style="margin-top:12px">
+            <button id="heroPlay" class="btn" type="button">▶ Play Trailer</button>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="top-movies">
+        <h3 id="top-movies">Top Movies</h3>
+        <div id="moviesGrid" class="grid" role="list"></div>
+      </section>
+
+      <section aria-labelledby="my-playlist">
+        <h3 id="my-playlist">My Playlist</h3>
+        <div id="playlist" class="playlist" role="list"></div>
+      </section>
+    </main>
+
+    <!-- Modal player -->
+    <div id="playerModal" aria-hidden="true" role="dialog" aria-modal="true">
+      <div class="playerCard" role="document">
+        <div class="playerHeader">
+          <strong id="playerTitle">Now Playing</strong>
+          <div>
+            <button class="closeBtn" id="closePlayer" aria-label="Close player">✕</button>
+          </div>
+        </div>
+        <div id="playerWrap">
+          <div style="color:var(--muted);padding:24px;text-align:center">Loading video…</div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      // Data-driven list
+      const MOVIES = [
+        {id:1,title:'The Dark Knight',poster:'https://image.tmdb.org/t/p/w500/qJ2tW6WMUDux911r6m7haRef0WH.jpg',trailer:'https://www.youtube.com/embed/EXeTwQWrcwY'},
+        {id:2,title:'Inception',poster:'https://image.tmdb.org/t/p/w500/edv5CZvWj09upOsy2Y6IwDhK8bt.jpg',trailer:'https://www.youtube.com/embed/YoHD9XEInc0'},
+        {id:3,title:'Interstellar',poster:'https://image.tmdb.org/t/p/w500/tnAuB8q5vv7Ax9UAEje5Xi4BXik.jpg',trailer:'https://www.youtube.com/embed/zSWdZVtXT7E'},
+        {id:4,title:'Avengers: Infinity War',poster:'https://image.tmdb.org/t/p/w500/w2PMyoyLU22YvrGK3smVM9fW1jj.jpg',trailer:'https://www.youtube.com/embed/6ZfuNTqbHE8'},
+        {id:5,title:'Game of Thrones',poster:'https://image.tmdb.org/t/p/w500/u3bZgnGQ9T01sWNhyveQz0wH0Hl.jpg',trailer:'https://www.youtube.com/embed/8ugaeA-nMTc'},
+      ];
+
+      const PLAYLIST = [
+        {id:'s1',title:'Stranger Things Trailer',poster:'https://image.tmdb.org/t/p/w500/x2LSRK2Cm7MZhjluni1msVJ3wDF.jpg',trailer:'https://www.youtube.com/embed/ykCentWgoBg'},
+        MOVIES[1], MOVIES[2], MOVIES[3]
+      ];
+
+      const moviesGrid = document.getElementById('moviesGrid');
+      const playlistEl = document.getElementById('playlist');
+      const playerModal = document.getElementById('playerModal');
+      const playerWrap = document.getElementById('playerWrap');
+      const closePlayer = document.getElementById('closePlayer');
+      const searchInput = document.getElementById('search');
+      const heroPlay = document.getElementById('heroPlay');
+
+      function createMovieCard(item){
+        const el = document.createElement('div');
+        el.className = 'card';
+        el.tabIndex = 0;
+        el.setAttribute('role','button');
+        el.setAttribute('aria-label', item.title + ' — play trailer');
+        el.innerHTML = `
+          <img loading="lazy" src="${item.poster}" alt="Poster: ${item.title}">
+          <p>${item.title}</p>
+        `;
+        el.addEventListener('click', ()=>openPlayer(item));
+        el.addEventListener('keydown', e=>{ if(e.key==='Enter' || e.key===' ') { e.preventDefault(); openPlayer(item);} });
+        return el;
+      }
+
+      function createPlaylistItem(item){
+        const el = document.createElement('div');
+        el.className = 'play-item';
+        el.tabIndex = 0;
+        el.setAttribute('role','button');
+        el.setAttribute('aria-label', item.title + ' — play trailer');
+        el.innerHTML = `
+          <img loading="lazy" src="${item.poster||item.image}" alt="Thumbnail: ${item.title}">
+          <div style="color:#fff">${item.title}</div>
+        `;
+        el.addEventListener('click', ()=>openPlayer(item));
+        el.addEventListener('keydown', e=>{ if(e.key==='Enter' || e.key===' ') { e.preventDefault(); openPlayer(item);} });
+        return el;
+      }
+
+      function render(){
+        moviesGrid.innerHTML='';
+        MOVIES.forEach(m=>moviesGrid.appendChild(createMovieCard(m)));
+        playlistEl.innerHTML='';
+        PLAYLIST.forEach(p=>playlistEl.appendChild(createPlaylistItem(p)));
+      }
+
+      // Modal player
+      function openPlayer(item){
+        playerWrap.innerHTML = '';
+        const title = document.getElementById('playerTitle');
+        title.textContent = item.title || 'Now Playing';
+        const frame = document.createElement('iframe');
+        frame.src = item.trailer + '?autoplay=1&rel=0';
+        frame.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
+        frame.setAttribute('allowfullscreen','');
+        frame.loading = 'eager';
+        playerWrap.appendChild(frame);
+        playerModal.classList.add('active');
+        playerModal.setAttribute('aria-hidden','false');
+        // trap focus: focus close button
+        closePlayer.focus();
+      }
+
+      function closeModal(){
+        playerModal.classList.remove('active');
+        playerModal.setAttribute('aria-hidden','true');
+        playerWrap.innerHTML = '<div style="color:var(--muted);padding:24px;text-align:center">Loading video…</div>';
+      }
+
+      closePlayer.addEventListener('click', closeModal);
+      playerModal.addEventListener('click', (e)=>{ if(e.target===playerModal) closeModal(); });
+      document.addEventListener('keydown', e=>{ if(e.key==='Escape' && playerModal.classList.contains('active')) closeModal(); });
+
+      // Search (debounced)
+      function debounce(fn,wait){let t;return (...a)=>{clearTimeout(t);t=setTimeout(()=>fn(...a),wait)}}
+
+      function applySearch(q){
+        const term = q.trim().toLowerCase();
+        document.querySelectorAll('#moviesGrid .card').forEach(card=>{
+          const txt = card.textContent.toLowerCase();
+          card.style.display = txt.includes(term) ? '' : 'none';
+        });
+        document.querySelectorAll('#playlist .play-item').forEach(pi=>{
+          const txt = pi.textContent.toLowerCase();
+          pi.style.display = txt.includes(term) ? '' : 'none';
+        });
+      }
+
+      const debouncedSearch = debounce((e)=>applySearch(e.target.value),220);
+      searchInput.addEventListener('input', debouncedSearch);
+
+      // hero play uses first playlist item
+      heroPlay.addEventListener('click', ()=>openPlayer(PLAYLIST[0]));
+
+      // initial render
+      render();
+    </script>
+  </body>
+</html>
